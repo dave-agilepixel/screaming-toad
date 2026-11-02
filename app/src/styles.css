@@ -533,7 +533,10 @@ select option { background: var(--panel-2); color: var(--text); }
 .progress span { font-weight: 500; }
 
 /* Tabs: segmented pills; the active tab is amber with black text. */
-.tabbar { background: var(--bg); padding: 8px 12px; gap: 4px; border-bottom: 1px solid var(--border); }
+/* A fixed height with room for the scrollbar, and tabs that keep their own
+   height: WKWebView can leave the scrollbar out of an auto height, and
+   stretched tabs then shrink below their text. */
+.tabbar { background: var(--bg); padding: 8px 12px; gap: 4px; border-bottom: 1px solid var(--border); flex-shrink: 0; height: 54px; align-items: center; overflow-y: hidden; }
 .tabbar button { border-radius: 999px; border: 1px solid transparent; color: var(--muted); }
 .tabbar button:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
 .tabbar button.active,
