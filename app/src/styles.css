@@ -225,7 +225,8 @@ code { background: var(--panel); border: 1px solid var(--border); border-radius:
 .config-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .config-head h2 { margin: 0; }
 .config-search { margin-left: auto; width: 280px; }
-.config-tree { overflow: auto; width: 190px; }
+.config-tree { overflow: auto; width: 220px; }
+.config-tree button { white-space: nowrap; }
 .config-tree button.child { padding-left: 22px; }
 .config-tree button.planned-node { color: var(--muted); font-style: italic; }
 .config-tree .changes-node { margin-top: 10px; border-top: 1px solid var(--border); border-radius: 0; padding-top: 8px; }
@@ -264,7 +265,8 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
 .change-count { font-size: 12px; }
 .headers-table td input { width: 100%; }
 .headers-table tr.muted td { color: var(--muted); }
-.button-row { display: flex; gap: 6px; margin-top: 6px; }
+.button-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.button-row .pill { white-space: nowrap; }
 .rule-buttons { display: inline-flex; gap: 2px; margin-left: auto; }
 .rule-buttons button { padding: 2px 7px; }
 
@@ -661,3 +663,14 @@ button.active .badge { background: var(--accent-ink); color: var(--accent); }
 }
 :root[data-theme="light"] .modal-backdrop { background: rgb(0 0 0 / 0.35); }
 :root[data-theme="light"] .modal { box-shadow: 0 24px 60px rgb(0 0 0 / 0.18); }
+.pill.bad-pill {
+  background: var(--issue);
+}
+
+/* ------------------------------------------------------------ Setup guides (Google, MCP) */
+.setup-guide { margin: 8px 0; }
+.setup-guide summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.setup-guide ol { margin: 6px 0 10px; padding-left: 20px; line-height: 1.6; }
+.setup-guide li { margin-bottom: 2px; }
+.setup-guide .link-button { display: inline; padding: 0; border: none; color: var(--accent); text-decoration: underline; white-space: normal; font: inherit; }
+.mcp-snippet { margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

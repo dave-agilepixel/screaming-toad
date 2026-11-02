@@ -407,6 +407,10 @@ export type Field =
   | { kind: "segments"; label: string }
   | { kind: "api-key"; secret: string; label: string; help?: string; placeholder?: string }
   | { kind: "google-account"; label: string }
+  /** Signed-in status with Sign in / Sign out, on the pages that use Google. */
+  | { kind: "google-sign-in"; label: string }
+  /** One PageSpeed Insights request with the saved key. */
+  | { kind: "psi-test"; label: string }
   | { kind: "google-property"; key: string; which: "gsc" | "ga4"; label: string }
   | { kind: "ai-prompts"; key: string; label: string }
   | { kind: "embedding-model"; key: string; label: string }
@@ -1110,6 +1114,7 @@ export const NODES: Node[] = [
       {
         fields: [
           { kind: "api-key", secret: "psi_key", label: "API Key", help: "Optional, but without one PSI allows very few requests. Create one in Google Cloud Console (PageSpeed Insights API)." },
+          { kind: "psi-test", label: "Test Connection" },
           { kind: "bool", key: "apis.psi.enabled", label: "Connect: request PageSpeed data for every crawled page" },
           { kind: "select", key: "apis.psi.device", label: "Device", options: [["mobile", "Mobile"], ["desktop", "Desktop"]] },
           { kind: "number", key: "apis.psi.max_outstanding", label: "Max Outstanding Requests", min: 1, max: 20 },
@@ -1141,9 +1146,9 @@ export const NODES: Node[] = [
     groups: [
       {
         fields: [
+          { kind: "google-sign-in", label: "Google Account" },
           { kind: "bool", key: "apis.gsc.enabled", label: "Connect: request Search Console data" },
           { kind: "google-property", key: "apis.gsc.property", which: "gsc", label: "Property" },
-          { kind: "note", text: "Sign in under API Access > Google Account first." },
         ],
       },
       {
@@ -1182,6 +1187,7 @@ export const NODES: Node[] = [
     groups: [
       {
         fields: [
+          { kind: "google-sign-in", label: "Google Account" },
           { kind: "bool", key: "apis.ga4.enabled", label: "Connect: request GA4 data" },
           { kind: "google-property", key: "apis.ga4.property", which: "ga4", label: "Property" },
           { kind: "number", key: "apis.ga4.days", label: "Date Range", min: 1, max: 1000, unit: "days" },

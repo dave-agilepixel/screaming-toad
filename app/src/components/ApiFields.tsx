@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { apiAccess, events, type LocalModel } from "../api";
 import type { AiPrompt, CrawlConfig } from "../config/schema";
 
@@ -7,7 +7,19 @@ import type { AiPrompt, CrawlConfig } from "../config/schema";
  * Credential Manager, macOS Keychain), never in the configuration or crawl
  * files; only whether it is set is shown.
  */
-export function ApiKeyField({ secret, label, help, placeholder }: { secret: string; label: string; help?: string; placeholder?: string }) {
+export function ApiKeyField({
+  secret,
+  label,
+  help,
+  placeholder,
+  onSaved,
+}: {
+  secret: string;
+  label: string;
+  help?: string;
+  placeholder?: string;
+  onSaved?: () => void;
+}) {
   const [isSet, setIsSet] = useState<boolean | null>(null);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +37,7 @@ export function ApiKeyField({ secret, label, help, placeholder }: { secret: stri
       await apiAccess.setSecret(secret, v);
       setValue("");
       await refresh();
+      onSaved?.();
     } catch (e) {
       setError(String(e));
     }
@@ -58,16 +71,43 @@ export function ApiKeyField({ secret, label, help, placeholder }: { secret: stri
   );
 }
 
-/** Google: the user's own OAuth client, and Connect / Disconnect. */
-export function GoogleAccountField() {
-  const [status, setStatus] = useState<Record<string, boolean>>({});
-  const [busy, setBusy] = useState(false);
+/** A link that opens in the default browser. */
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <button className="link-button" onClick={() => apiAccess.openLink(href).catch(console.error)} title={href}>
+      {children}
+    </button>
+  );
+}
+
+/** Which Google secrets are saved, refreshed on demand. */
+function useGoogleStatus() {
+  const [status, setStatus] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => apiAccess.secretStatus().then(setStatus).catch((e) => setError(String(e)));
+  const refresh = () =>
+    apiAccess
+      .secretStatus()
+      .then(setStatus)
+      .catch((e) => setError(String(e)));
   useEffect(() => {
     refresh();
   }, []);
-  const connected = !!status["google_refresh_token"];
+  return { status, error, refresh };
+}
+
+/**
+ * Google: signed in or not, with Sign in / Sign out. Shown on the Google
+ * Account, Search Console and GA4 pages.
+ */
+export function GoogleSignInField({ status: given, refresh: refreshGiven }: { status?: Record<string, boolean> | null; refresh?: () => void } = {}) {
+  const own = useGoogleStatus();
+  const status = given !== undefined ? given : own.status;
+  const refresh = refreshGiven ?? own.refresh;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!status) return null;
+  const hasClient = !!status["google_client_id"] && !!status["google_client_secret"];
+  const signedIn = !!status["google_refresh_token"];
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -81,26 +121,98 @@ export function GoogleAccountField() {
     }
   };
   return (
-    <div>
-      <p className="hint">
-        Search Console and GA4 sign in with your own Google OAuth client: in Google Cloud Console, enable the Search Console API, Google Analytics Data API and
-        Google Analytics Admin API, then create an OAuth client of type <b>Desktop app</b> and enter its ID and secret here. Access is read-only.
-      </p>
-      <ApiKeyField secret="google_client_id" label="OAuth Client ID" placeholder="1234-abc.apps.googleusercontent.com" />
-      <ApiKeyField secret="google_client_secret" label="OAuth Client Secret" />
-      <div className="field">
-        <div className="button-row">
-          <span className={connected ? "pill good-pill" : "pill muted-pill"}>{connected ? "Connected" : "Not connected"}</span>
-          <button onClick={() => run(apiAccess.googleConnect)} disabled={busy || !status["google_client_id"] || !status["google_client_secret"]}>
-            {busy ? "Waiting for the browser…" : connected ? "Reconnect" : "Connect"}
+    <div className="field">
+      <div className="button-row">
+        <span className={signedIn ? "pill good-pill" : "pill muted-pill"}>{signedIn ? "Signed in" : "Not signed in"}</span>
+        <button className={signedIn ? "" : "primary"} onClick={() => run(apiAccess.googleConnect)} disabled={busy || !hasClient}>
+          {busy ? "Waiting for the browser…" : signedIn ? "Sign in again" : "Sign in with Google"}
+        </button>
+        {signedIn && (
+          <button onClick={() => run(apiAccess.googleDisconnect)} disabled={busy}>
+            Sign out
           </button>
-          <button onClick={() => run(apiAccess.googleDisconnect)} disabled={busy || !connected}>
-            Disconnect
-          </button>
-        </div>
-        <p className="hint">Connect opens Google's sign-in page in your browser; come back here when it says you're signed in.</p>
-        {error && <p className="error">{error}</p>}
+        )}
       </div>
+      <p className="hint">
+        {!hasClient
+          ? "Add your Google OAuth client under API Access > Google Account first."
+          : busy
+            ? "Finish signing in in your browser, then come back here."
+            : signedIn
+              ? "Search Console and GA4 share this sign-in. Access is read-only."
+              : "Opens Google's sign-in page in your browser."}
+      </p>
+      {(error ?? own.error) && <p className="error">{error ?? own.error}</p>}
+    </div>
+  );
+}
+
+const CONSOLE = "https://console.cloud.google.com";
+
+/** Google: setting up the user's own OAuth client, then signing in. */
+export function GoogleAccountField() {
+  const { status, error, refresh } = useGoogleStatus();
+  if (!status) return error ? <p className="error">{error}</p> : null;
+  const ready = !!status["google_client_id"] && !!status["google_client_secret"];
+  return (
+    <div>
+      <GoogleSignInField status={status} refresh={refresh} />
+      <details className="setup-guide" open={!ready}>
+        <summary>{ready ? "Your Google OAuth client" : "Set up your Google OAuth client (once, about 5 minutes)"}</summary>
+        <ol>
+          <li>
+            In Google Cloud Console, <ExternalLink href={`${CONSOLE}/projectcreate`}>create a project</ExternalLink> (or pick an existing one).
+          </li>
+          <li>
+            Enable three APIs in that project: <ExternalLink href={`${CONSOLE}/apis/library/searchconsole.googleapis.com`}>Search Console API</ExternalLink>,{" "}
+            <ExternalLink href={`${CONSOLE}/apis/library/analyticsdata.googleapis.com`}>Google Analytics Data API</ExternalLink> and{" "}
+            <ExternalLink href={`${CONSOLE}/apis/library/analyticsadmin.googleapis.com`}>Google Analytics Admin API</ExternalLink>.
+          </li>
+          <li>
+            Set up the <ExternalLink href={`${CONSOLE}/auth/overview`}>OAuth consent screen</ExternalLink>: audience <b>External</b>, then <b>Publish app</b>. Left in
+            Testing, Google signs you out every 7 days.
+          </li>
+          <li>
+            <ExternalLink href={`${CONSOLE}/auth/clients/create`}>Create an OAuth client</ExternalLink> of type <b>Desktop app</b>, and paste its Client ID and Client
+            secret below.
+          </li>
+          <li>
+            Click <b>Sign in with Google</b>. Google warns that the app isn't verified: it's your own client, so choose <b>Advanced</b>, then <b>Go to</b> your app.
+          </li>
+        </ol>
+        <ApiKeyField secret="google_client_id" label="OAuth Client ID" placeholder="1234-abc.apps.googleusercontent.com" onSaved={refresh} />
+        <ApiKeyField secret="google_client_secret" label="OAuth Client Secret" onSaved={refresh} />
+      </details>
+    </div>
+  );
+}
+
+/** PageSpeed Insights > Test Connection. */
+export function PsiTestField() {
+  const [state, setState] = useState<{ ok: boolean; text: string } | "testing" | null>(null);
+  const test = async () => {
+    setState("testing");
+    try {
+      setState({ ok: true, text: await apiAccess.psiTest() });
+    } catch (e) {
+      setState({ ok: false, text: String(e) });
+    }
+  };
+  return (
+    <div className="field">
+      <div className="button-row">
+        <button onClick={test} disabled={state === "testing"}>
+          {state === "testing" ? "Testing…" : "Test Connection"}
+        </button>
+        {state && state !== "testing" && <span className={state.ok ? "pill good-pill" : "pill bad-pill"}>{state.ok ? "Working" : "Failed"}</span>}
+      </div>
+      <p className={state && state !== "testing" && !state.ok ? "error" : "hint"}>
+        {state === "testing"
+          ? "Asking PageSpeed Insights to test example.com (this can take up to a minute)…"
+          : state
+            ? state.text
+            : "Sends one request with the saved key to check it works."}
+      </p>
     </div>
   );
 }
@@ -119,6 +231,14 @@ export function GooglePropertyField({
 }) {
   const [options, setOptions] = useState<[string, string][] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    apiAccess
+      .secretStatus()
+      .then((s) => {
+        if (s["google_refresh_token"]) load();
+      })
+      .catch(() => {});
+  }, []);
   const load = async () => {
     setError(null);
     try {
@@ -152,7 +272,7 @@ export function GooglePropertyField({
               spellCheck={false}
             />
           )}
-          <button onClick={load}>Load from Account</button>
+          <button onClick={load}>{options ? "Reload" : "Load from Account"}</button>
         </span>
       </label>
       {error && <p className="error">{error}</p>}

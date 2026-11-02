@@ -168,6 +168,26 @@ pub fn set_app_settings(app: AppHandle, state: State<'_, AppState>, settings: Ap
     Ok(())
 }
 
+#[derive(Serialize)]
+pub struct McpInfo {
+    /// The port the in-app server is listening on, if it is running.
+    running_port: Option<u16>,
+    /// The bundled `toad` CLI, for clients that start the server over STDIO.
+    toad_bin: Option<String>,
+    crawls_dir: String,
+}
+
+/// Settings > MCP Server: what an AI assistant needs to connect.
+#[tauri::command]
+pub fn mcp_info(app: AppHandle, state: State<'_, AppState>) -> CmdResult<McpInfo> {
+    let running_port = state.mcp_stop.lock().map_err(err)?.as_ref().map(|(_, p)| *p);
+    Ok(McpInfo {
+        running_port,
+        toad_bin: toad_mcp::toad_binary().map(|p| p.display().to_string()),
+        crawls_dir: crawls_dir(&app, &state)?.display().to_string(),
+    })
+}
+
 /// Start or stop the MCP server to match the settings.
 pub fn apply_mcp(app: &AppHandle, state: &AppState, on: bool, port: u16) -> CmdResult<()> {
     let mut slot = state.mcp_stop.lock().map_err(err)?;

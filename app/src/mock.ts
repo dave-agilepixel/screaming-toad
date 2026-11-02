@@ -261,6 +261,12 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "google_connect":
     case "google_disconnect":
       return undefined as T;
+    case "open_link":
+      return undefined as T;
+    case "psi_test":
+      return "Working: PageSpeed Insights answered using your API key." as T;
+    case "mcp_info":
+      return { running_port: null, toad_bin: "/Applications/Screaming Toad.app/Contents/MacOS/toad", crawls_dir: "/Users/me/Library/Application Support/Screaming Toad/crawls" } as T;
     case "google_properties":
       return { gsc: ["sc-domain:example.com", "https://www.example.com/"], ga4: [["123456789", "Example › www.example.com"]], errors: [] } as T;
     case "test_ai_prompt":
