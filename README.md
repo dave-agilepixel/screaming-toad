@@ -210,6 +210,25 @@ Screaming Toad includes a [Model Context Protocol](https://modelcontextprotocol.
 
 Crawls run in a separate `toad crawl` process: the MCP server's own binary under `toad mcp`, the `toad` next to the desktop app, or the path in `TOAD_BIN`.
 
+#### On a server
+
+To use crawls on a remote Linux machine, either run the server over SSH or serve it over the network.
+
+**Over SSH**, the assistant starts `toad mcp` on the server and talks to it over STDIO, so nothing listens on a port:
+
+```json
+{ "mcpServers": { "screaming-toad": { "command": "ssh", "args": ["user@crawler.example.com", "toad", "mcp", "--dir", "/srv/crawls"] } } }
+```
+
+**Over the network**, listen beyond loopback with `--bind`. A bearer token is then required, from `--token-file` or `TOAD_MCP_TOKEN`, and every request must send `Authorization: Bearer <token>`:
+
+```bash
+openssl rand -hex 32 > /etc/toad/mcp-token
+toad mcp --dir /srv/crawls --http 11435 --bind 0.0.0.0 --token-file /etc/toad/mcp-token
+```
+
+The server speaks plain HTTP, so put a reverse proxy such as Caddy or nginx in front for TLS. Anyone with the token can make the server crawl any URL, including addresses on its private network, so treat the token as a secret.
+
 ### The desktop app
 
 - A fast virtualised data grid that handles large crawls.
