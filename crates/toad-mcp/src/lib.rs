@@ -9,7 +9,9 @@
 //! Transports: STDIO (`toad mcp`, newline-delimited JSON-RPC) and
 //! Streamable HTTP (`POST /mcp` on 127.0.0.1, port 11435 by default, the
 //! desktop app's MCP Server setting). HTTP answers each request with a
-//! single JSON response and rejects cross-site browser requests.
+//! single JSON response and rejects cross-site browser requests. With a
+//! bearer token set it can listen beyond loopback (`toad mcp --bind`);
+//! without one it refuses to.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -29,7 +31,24 @@ pub struct Server {
     pub crawls_dir: PathBuf,
     /// The `toad` binary that runs crawls (default: see [`toad_binary`]).
     pub toad_bin: Option<PathBuf>,
+    /// Bearer token every HTTP request must send, when set.
+    token: Option<Secret>,
     jobs: Arc<Mutex<HashMap<PathBuf, Child>>>,
+}
+
+/// A token kept out of `Debug` output.
+#[derive(Clone)]
+struct Secret(String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
+/// Compares without stopping at the first differing byte.
+fn same_secret(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// The `toad` CLI: $TOAD_BIN, this executable when it is `toad`, or a
@@ -152,7 +171,13 @@ pub fn tools() -> Vec<Value> {
 
 impl Server {
     pub fn new(crawls_dir: impl Into<PathBuf>) -> Self {
-        Self { crawls_dir: crawls_dir.into(), toad_bin: None, jobs: Arc::default() }
+        Self { crawls_dir: crawls_dir.into(), toad_bin: None, token: None, jobs: Arc::default() }
+    }
+
+    /// Require `Authorization: Bearer <token>` on every HTTP request.
+    pub fn with_token(mut self, token: impl Into<String>) -> Self {
+        self.token = Some(Secret(token.into()));
+        self
     }
 
     fn resolve(&self, p: &str) -> PathBuf {
@@ -447,9 +472,11 @@ impl Server {
         }
     }
 
-    /// Streamable HTTP transport on 127.0.0.1:`port`, until `stop` resolves.
-    pub async fn serve_http(self, port: u16, stop: impl std::future::Future<Output = ()>) -> anyhow::Result<()> {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    /// Streamable HTTP transport on `bind`:`port`, until `stop` resolves.
+    /// Addresses other than loopback need a token (see [`Server::with_token`]).
+    pub async fn serve_http(self, bind: std::net::IpAddr, port: u16, stop: impl std::future::Future<Output = ()>) -> anyhow::Result<()> {
+        anyhow::ensure!(bind.is_loopback() || self.token.is_some(), "listening on {bind} needs a bearer token: set TOAD_MCP_TOKEN or --token-file");
+        let listener = tokio::net::TcpListener::bind((bind, port)).await?;
         self.serve_listener(listener, stop).await
     }
 
@@ -504,7 +531,12 @@ impl Server {
             let o = o.to_ascii_lowercase();
             o.starts_with("http://127.0.0.1") || o.starts_with("http://localhost") || o.starts_with("https://localhost") || o == "null"
         });
-        let (status, ctype, out) = if !origin_ok {
+        let authorised = self.token.as_ref().is_none_or(|t| {
+            header("authorization").and_then(|v| v.strip_prefix("Bearer ")).is_some_and(|v| same_secret(v.trim().as_bytes(), t.0.as_bytes()))
+        });
+        let (status, ctype, out) = if !authorised {
+            (401, "text/plain", "Unauthorised: send Authorization: Bearer <token>".to_string())
+        } else if !origin_ok {
             (403, "text/plain", "Forbidden origin".to_string())
         } else if path.split('?').next() != Some("/mcp") {
             (404, "text/plain", "Not found: the MCP endpoint is /mcp".to_string())
@@ -523,11 +555,16 @@ impl Server {
             200 => "OK",
             202 => "Accepted",
             400 => "Bad Request",
+            401 => "Unauthorized",
             403 => "Forbidden",
             404 => "Not Found",
             _ => "Method Not Allowed",
         };
-        let allow = if status == 405 { "Allow: POST\r\n" } else { "" };
+        let allow = match status {
+            401 => "WWW-Authenticate: Bearer\r\n",
+            405 => "Allow: POST\r\n",
+            _ => "",
+        };
         let resp = format!("HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\n{allow}Connection: close\r\n\r\n{out}", out.len());
         sock.write_all(resp.as_bytes()).await?;
         let _ = sock.shutdown().await;

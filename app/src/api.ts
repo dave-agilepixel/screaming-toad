@@ -384,6 +384,8 @@ export const apiAccess = {
   googleConnect: () => invoke<void>("google_connect"),
   googleDisconnect: () => invoke<void>("google_disconnect"),
   googleProperties: () => invoke<GoogleProperties>("google_properties"),
+  psiTest: () => invoke<string>("psi_test"),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
   testAiPrompt: (prompt: import("./config/schema").AiPrompt, text: string) => invoke<string>("test_ai_prompt", { prompt, text }),
   requestApiData: () => invoke<string[]>("request_api_data"),
 };
@@ -597,6 +599,12 @@ export interface AppSettings {
   accent: string;
 }
 
+export interface McpInfo {
+  running_port: number | null;
+  toad_bin: string | null;
+  crawls_dir: string;
+}
+
 export const crawlsApi = {
   list: () => invoke<CrawlEntry[]>("crawls_list"),
   current: () => invoke<string | null>("current_crawl_path"),
@@ -609,6 +617,7 @@ export const crawlsApi = {
   continueCrawl: (path: string) => invoke<void>("continue_crawl", { path }),
   getSettings: () => invoke<AppSettings>("get_app_settings"),
   setSettings: (settings: AppSettings) => invoke<void>("set_app_settings", { settings }),
+  mcpInfo: () => invoke<McpInfo>("mcp_info"),
   fetchSitemapUrls: (urls: string[]) => invoke<string[]>("fetch_sitemap_urls", { urls }),
   readUrlFile: (path: string) => invoke<string[]>("read_url_file", { path }),
 };

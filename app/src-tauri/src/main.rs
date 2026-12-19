@@ -560,7 +560,7 @@ fn viz_content_clusters(state: State<'_, AppState>, limit: usize, neighbours: us
 /// Export > Multi Export into a folder.
 #[tauri::command]
 fn multi_export(state: State<'_, AppState>, spec: toad_store::export::MultiExport, dir: String) -> CmdResult<Vec<String>> {
-    with_store(&state, |s| Ok(s.multi_export(&spec, std::path::Path::new(&dir))?.into_iter().map(|p| p.to_string_lossy().into_owned()).collect()))
+    with_store(&state, |s| Ok(s.multi_export(&spec, std::path::Path::new(&dir))?.written.into_iter().map(|p| p.to_string_lossy().into_owned()).collect()))
 }
 
 #[tauri::command]
@@ -750,6 +750,8 @@ fn main() {
             apis::google_connect,
             apis::google_disconnect,
             apis::google_properties,
+            apis::open_link,
+            apis::psi_test,
             apis::test_ai_prompt,
             apis::request_api_data,
             apis::local_models,
@@ -765,6 +767,7 @@ fn main() {
             auth::finish_form_login,
             auth::cancel_form_login,
             settings::set_app_settings,
+            settings::mcp_info,
             settings::crawls_list,
             settings::crawl_rename,
             settings::crawl_set_project,

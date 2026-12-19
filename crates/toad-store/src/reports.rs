@@ -119,12 +119,12 @@ const SQL_REPORTS: &[(&str, ReportKind, &str, &str)] = &[
       FROM links l JOIN urls s ON s.id = l.source_id
       WHERE s.address LIKE 'https://%' AND l.target LIKE 'http://%'
       ORDER BY s.crawl_order"),
-    ("Orphan Pages", ReportKind::Report, "URLs listed in an XML sitemap that no internal hyperlink points to.",
+    ("Orphan Pages", ReportKind::Report, "URLs listed in an XML sitemap with no internal linking path from the start URL.",
      "SELECT u.address AS \"Address\", u.status_code AS \"Status Code\", u.indexability_status AS \"Indexability Status\",
              'Sitemap' AS \"Source\", (SELECT group_concat(DISTINCT s.sitemap) FROM sitemap_entries s WHERE s.url = u.address) AS \"Sitemaps\"
       FROM urls u
       WHERE EXISTS (SELECT 1 FROM sitemap_entries s WHERE s.url = u.address)
-        AND NOT EXISTS (SELECT 1 FROM links l WHERE l.target_id = u.id AND l.kind = 'Hyperlink')
+        AND u.id NOT IN (SELECT id FROM internally_reachable_urls)
       ORDER BY u.crawl_order"),
     ("SERP Summary", ReportKind::Report, "Titles and descriptions with their lengths and pixel widths.",
      "SELECT u.address AS \"URL\", u.title_1 AS \"Title\", u.title_1_length AS \"Title Characters\", u.title_1_px AS \"Title Pixels\",

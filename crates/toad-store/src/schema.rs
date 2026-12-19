@@ -313,6 +313,20 @@ CREATE INDEX IF NOT EXISTS rendered_images_src ON rendered_images(src);
 CREATE INDEX IF NOT EXISTS blocked_resources_resource ON blocked_resources(resource);
 CREATE INDEX IF NOT EXISTS unsized_images_src ON unsized_images(src);
 CREATE INDEX IF NOT EXISTS bookmarks_target ON bookmarks(target);
+
+-- A sitemap/API seed is not a linking path from the start URL. UNION stops
+-- self-links and disconnected cycles from making orphan pages reachable.
+CREATE VIEW IF NOT EXISTS internally_reachable_urls AS
+WITH RECURSIVE reachable(id) AS (
+    SELECT id FROM urls WHERE address = (
+        SELECT CASE WHEN instr(value, '#') > 0 THEN substr(value, 1, instr(value, '#') - 1) ELSE value END
+        FROM meta WHERE key = 'start_url'
+    )
+    UNION
+    SELECT l.target_id FROM links l JOIN reachable r ON l.source_id = r.id
+    WHERE l.internal = 1 AND l.kind IN ('Hyperlink', 'Redirect') AND l.target_id IS NOT NULL
+)
+SELECT id FROM reachable;
 "#;
 
 /// Columns added to `urls` after the first release, as (name, type). Older

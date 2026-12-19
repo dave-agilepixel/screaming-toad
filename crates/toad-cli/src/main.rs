@@ -116,6 +116,14 @@ enum Command {
         /// Serve Streamable HTTP on this port (11435 in the app) instead of STDIO.
         #[arg(long, value_name = "PORT", num_args = 0..=1, default_missing_value = "11435")]
         http: Option<u16>,
+        /// Address to listen on with --http, e.g. 0.0.0.0 on a server.
+        /// Anything other than loopback needs a token.
+        #[arg(long, default_value = "127.0.0.1", requires = "http")]
+        bind: std::net::IpAddr,
+        /// File holding the bearer token HTTP clients must send (or set
+        /// TOAD_MCP_TOKEN). Put TLS in front with a reverse proxy.
+        #[arg(long, requires = "http")]
+        token_file: Option<PathBuf>,
     },
     /// Run a scheduled task (File > Scheduling) now; the OS scheduler calls this.
     RunTask { id: String },
@@ -500,12 +508,19 @@ async fn run() -> anyhow::Result<()> {
     match Cli::parse().command {
         Command::Crawl(args) => crawl(args).await.map(|_| ()),
         Command::RunTask { id } => run_task(&id).await,
-        Command::Mcp { dir, http } => {
-            let server = toad_mcp::Server::new(dir);
+        Command::Mcp { dir, http, bind, token_file } => {
+            let mut server = toad_mcp::Server::new(dir);
+            let token = match token_file {
+                Some(f) => Some(std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?.trim().to_string()),
+                None => std::env::var("TOAD_MCP_TOKEN").ok().map(|t| t.trim().to_string()),
+            };
+            if let Some(t) = token.filter(|t| !t.is_empty()) {
+                server = server.with_token(t);
+            }
             match http {
                 Some(port) => {
-                    eprintln!("MCP server on http://127.0.0.1:{port}/mcp (Ctrl+C to stop)");
-                    server.serve_http(port, async { let _ = tokio::signal::ctrl_c().await; }).await
+                    eprintln!("MCP server on http://{}/mcp (Ctrl+C to stop)", std::net::SocketAddr::new(bind, port));
+                    server.serve_http(bind, port, async { let _ = tokio::signal::ctrl_c().await; }).await
                 }
                 None => server.serve_stdio().await,
             }

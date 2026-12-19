@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type UrlTest } from "../api";
 import { AuthenticationPanel } from "../components/AuthenticationPanel";
 import { SegmentsEditor } from "../components/SegmentsEditor";
-import { AiPromptsEditor, ApiKeyField, EmbeddingModelField, GoogleAccountField, GooglePropertyField } from "../components/ApiFields";
+import { AiPromptsEditor, ApiKeyField, EmbeddingModelField, GoogleAccountField, GooglePropertyField, GoogleSignInField, PsiTestField } from "../components/ApiFields";
 import { HEADER_NAMES, USER_AGENT_PRESETS, WINDOW_PRESETS, validHeaderName } from "./presets";
 import type { RobotsTest } from "../api";
 import { getPath, type CrawlConfig, type CustomExtractor, type CustomJavaScript, type CustomSearch, type Field } from "./schema";
@@ -427,6 +427,12 @@ export function FieldControl({ field: f, cfg, defaults, set, highlight }: Props)
 
     case "google-account":
       return <GoogleAccountField />;
+
+    case "google-sign-in":
+      return <GoogleSignInField />;
+
+    case "psi-test":
+      return <PsiTestField />;
 
     case "google-property":
       return <GooglePropertyField which={f.which} label={f.label} value={String(getPath(cfg, f.key) ?? "")} onChange={(v) => set(f.key, v)} />;

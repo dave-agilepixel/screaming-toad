@@ -1,5 +1,6 @@
 //! Crawl configuration. Field names follow the Screaming Frog menus; defaults
-//! follow CONFIG_REFERENCE.md. Profiles are saved and loaded as JSON (`.toadconfig`).
+//! follow CONFIG_REFERENCE.md, with sitemaps, structured data and near duplicates
+//! enabled for fuller audits. Profiles are saved and loaded as JSON (`.toadconfig`).
 
 use serde::{Deserialize, Serialize};
 
@@ -303,7 +304,7 @@ impl Default for CrawlConfig {
             follow_internal_nofollow: false,
             follow_external_nofollow: false,
             crawl_fragment_identifiers: false,
-            crawl_linked_sitemaps: false,
+            crawl_linked_sitemaps: true,
             auto_discover_sitemaps_via_robots: true,
             sitemap_urls: vec![],
             max_urls: 5_000_000,
@@ -368,7 +369,7 @@ impl Default for CrawlConfig {
             extract_pdf_properties: false,
             extract_pdf_links: false,
             extraction: Extraction::default(),
-            near_duplicates: false,
+            near_duplicates: true,
             near_duplicate_threshold: 0.90,
             near_duplicates_indexable_only: true,
             spelling: SpellingConfig::default(),

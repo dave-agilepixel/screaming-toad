@@ -140,3 +140,41 @@ async fn mcp_tools_and_http() {
     let _ = stop_tx.send(());
     http.await.unwrap().unwrap();
 }
+
+async fn post_auth(port: u16, auth: Option<&str>) -> String {
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}).to_string();
+    let auth = auth.map(|a| format!("Authorization: {a}\r\n")).unwrap_or_default();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let req = format!("POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n{auth}Content-Length: {}\r\n\r\n{body}", body.len());
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).await.unwrap();
+    out
+}
+
+#[tokio::test]
+async fn http_bearer_token() {
+    let dir = std::env::temp_dir().join(format!("toad-mcp-token-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let server = Server::new(&dir).with_token("s3cret-token");
+    assert!(!format!("{server:?}").contains("s3cret-token"), "token must not appear in Debug output");
+    let http = tokio::spawn(server.serve_listener(listener, async {
+        let _ = stop_rx.await;
+    }));
+
+    let none = post_auth(port, None).await;
+    assert!(none.starts_with("HTTP/1.1 401") && none.contains("WWW-Authenticate: Bearer"), "{none}");
+    let wrong = post_auth(port, Some("Bearer nope")).await;
+    assert!(wrong.starts_with("HTTP/1.1 401"), "{wrong}");
+    let right = post_auth(port, Some("Bearer s3cret-token")).await;
+    assert!(right.starts_with("HTTP/1.1 200"), "{right}");
+    let _ = stop_tx.send(());
+    http.await.unwrap().unwrap();
+
+    // Refuse to listen beyond loopback without a token.
+    let open = Server::new(&dir).serve_http("0.0.0.0".parse().unwrap(), 0, async {}).await;
+    assert!(open.unwrap_err().to_string().contains("token"));
+}

@@ -120,6 +120,33 @@ fn open_url(url: &str) {
     let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
 
+/// Open an https link (a setup page) in the default browser.
+#[tauri::command]
+pub fn open_link(url: String) -> CmdResult<()> {
+    if !url.starts_with("https://") {
+        return Err("only https links open".into());
+    }
+    open_url(&url);
+    Ok(())
+}
+
+/// PageSpeed Insights > Test Connection: one request with the saved key.
+#[tauri::command]
+pub async fn psi_test(state: State<'_, AppState>) -> CmdResult<String> {
+    let cfg = state.config.lock().map_err(err)?.clone();
+    let key = read_secret(keys::PSI);
+    let r = ApiRunner::new(cfg, load_secrets());
+    toad_apis::psi::fetch(&r, "https://example.com/", key.as_deref()).await.map_err(|e| match key {
+        None if format!("{e:#}").contains("429") => "Google's shared quota for requests without an API key is used up. Add an API key above.".to_string(),
+        _ => format!("{e:#}"),
+    })?;
+    Ok(if key.is_some() {
+        "Working: PageSpeed Insights answered using your API key.".into()
+    } else {
+        "Working, but with no API key: Google allows only a few requests without one.".into()
+    })
+}
+
 /// Google > Connect: sign in in the browser, keep the refresh token.
 #[tauri::command]
 pub async fn google_connect() -> CmdResult<()> {

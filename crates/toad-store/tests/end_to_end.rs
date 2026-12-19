@@ -40,18 +40,25 @@ fn respond(path: &str, origin: &str) -> (u16, &'static str, Vec<(&'static str, S
         )),
         "/orphan" => (200, "text/html", vec![], page(
             "An orphan page that is only in the sitemap",
-            &format!("<h1>Orphan</h1><p>{SHARED}</p><a href=\"/\">Home</a>"),
+            &format!("<h1>Orphan</h1><p>{SHARED}</p><a href=\"/\">Home</a><a href=\"/orphan\">Orphan</a><a href=\"/orphan-child\"></a><a href=\"/guide.pdf\">Guide</a>"),
+            "",
+        )),
+        "/orphan-child" => (200, "text/html", vec![], page(
+            "Another page outside the linked site",
+            "<h1>Disconnected</h1><a href=\"/orphan\"></a>",
             "",
         )),
         "/b" => (200, "text/html", vec![], page("Dup", "<h1>B</h1><a href=\"/\">Home</a>", r#"<meta name="robots" content="noindex">"#)),
         "/c" => (200, "text/html", vec![], page("Dup", "<h2>No H1 here</h2><a href=\"/\">Home</a>", "")),
         "/redirect" => (301, "text/html", vec![("Location", "/a".to_string())], String::new()),
         "/img.png" => (200, "image/png", vec![], "PNGDATA".to_string()),
+        "/guide.pdf" => (200, "application/pdf", vec![], "%PDF-1.4\n%%EOF".to_string()),
         "/robots.txt" => (200, "text/plain", vec![], format!("User-agent: *\nDisallow: /private/\nSitemap: {origin}/sitemap.xml\n")),
         "/sitemap.xml" => (200, "application/xml", vec![], format!(
             "<?xml version=\"1.0\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\
              <url><loc>{origin}/</loc></url><url><loc>{origin}/a</loc></url>\
-             <url><loc>{origin}/b</loc></url><url><loc>{origin}/orphan</loc></url></urlset>"
+             <url><loc>{origin}/b</loc></url><url><loc>{origin}/orphan</loc></url>\
+             <url><loc>{origin}/orphan-child</loc></url></urlset>"
         )),
         _ => (404, "text/html", vec![], page("Not Found", "<h1>404</h1>", "")),
     }
@@ -90,20 +97,20 @@ async fn crawl_finds_known_issues() {
     tokio::spawn(serve(listener, origin.clone()));
 
     let start = Url::parse(&format!("{origin}/")).unwrap();
+    let mut seed = start.clone();
+    seed.set_fragment(Some("menus"));
     let mut cfg = CrawlConfig::default();
-    cfg.crawl_linked_sitemaps = true;
-    cfg.near_duplicates = true;
     cfg.custom_search = vec![CustomSearch { name: "GA tag".into(), query: "gtag(".into(), ..Default::default() }];
     cfg.custom_extraction = vec![CustomExtractor { name: "H1 text".into(), kind: toad_core::config::ExtractorKind::Css, expression: "h1".into(), ..Default::default() }];
 
     let dir = std::env::temp_dir().join(format!("toad-e2e-{port}"));
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("crawl.toad");
-    let mut store = Store::create(&db, &start, &cfg).unwrap();
+    let mut store = Store::create(&db, &seed, &cfg).unwrap();
 
     let (tx, mut rx) = tokio::sync::mpsc::channel(256);
-    let crawler = Crawler::new(cfg, &start).unwrap();
-    let handle = tokio::spawn(crawler.run(vec![start.clone()], tx, CrawlControl::default()));
+    let crawler = Crawler::new(cfg, &seed).unwrap();
+    let handle = tokio::spawn(crawler.run(vec![seed], tx, CrawlControl::default()));
     let mut records = Vec::new();
     let mut sitemaps = Vec::new();
     while let Some(ev) = rx.recv().await {
@@ -139,10 +146,15 @@ async fn crawl_finds_known_issues() {
 
     // Sitemaps: found through robots.txt.
     assert_eq!(sitemaps.len(), 1);
-    assert_eq!(count("Sitemaps", "URLs In Sitemap"), 4);
-    assert_eq!(count("Sitemaps", "Orphan URLs"), 1, "/orphan");
+    assert_eq!(count("Sitemaps", "URLs In Sitemap"), 5);
+    assert_eq!(count("Sitemaps", "Orphan URLs"), 2, "self-links and links between orphan pages do not create a path from the start URL");
     assert_eq!(count("Sitemaps", "Non-Indexable URLs in Sitemap"), 1, "/b");
     assert_eq!(count("Sitemaps", "URLs Not In Sitemap"), 2, "/c and /fr");
+
+    // Default discovery follows links from sitemap-only pages too.
+    assert_eq!(count("Internal", "PDF"), 1, "/guide.pdf is only linked from /orphan");
+    let pdf_inlinks = store.inlinks(&format!("{origin}/guide.pdf")).unwrap();
+    assert!(pdf_inlinks.rows.iter().any(|row| row.contains(&format!("{origin}/orphan"))));
 
     // Near duplicates: /a and /orphan share their body text.
     assert_eq!(count("Content", "Near Duplicates"), 2);
@@ -152,7 +164,7 @@ async fn crawl_finds_known_issues() {
 
     // Custom search and extraction.
     assert_eq!(count("Custom Search", "GA tag"), 1, "only the home page has gtag(");
-    assert_eq!(count("Custom Extraction", "H1 text"), 5, "/, /a, /b, /fr and /orphan have an H1");
+    assert_eq!(count("Custom Extraction", "H1 text"), 6, "/, /a, /b, /fr, /orphan and /orphan-child have an H1");
     let extracted = store
         .rows(&RowQuery { tab: "Custom Extraction".into(), filter: "H1 text".into(), search: Some(format!("{origin}/")), ..Default::default() })
         .unwrap();
@@ -194,7 +206,7 @@ async fn crawl_finds_known_issues() {
     let report_rows = |name: &str| store.report(name).unwrap().rows.len();
     assert_eq!(report_rows("All Redirects"), 1);
     assert_eq!(report_rows("Redirect Chains"), 0, "/redirect is a single hop");
-    assert_eq!(report_rows("Orphan Pages"), 1);
+    assert_eq!(report_rows("Orphan Pages"), 2);
     assert_eq!(report_rows("Hreflang: All Hreflang URLs"), 4);
     assert!(report_rows("Client Error (4XX) Inlinks") >= 1, "home links to /missing");
     assert!(report_rows("All Inlinks") > 10);

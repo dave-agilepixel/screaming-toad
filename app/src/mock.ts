@@ -261,6 +261,12 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "google_connect":
     case "google_disconnect":
       return undefined as T;
+    case "open_link":
+      return undefined as T;
+    case "psi_test":
+      return "Working: PageSpeed Insights answered using your API key." as T;
+    case "mcp_info":
+      return { running_port: null, toad_bin: "/Applications/Screaming Toad.app/Contents/MacOS/toad", crawls_dir: "/Users/me/Library/Application Support/Screaming Toad/crawls" } as T;
     case "google_properties":
       return { gsc: ["sc-domain:example.com", "https://www.example.com/"], ga4: [["123456789", "Example › www.example.com"]], errors: [] } as T;
     case "test_ai_prompt":
@@ -395,7 +401,7 @@ const DEFAULT_CONFIG = {
   store_pagination: true, crawl_pagination: false, store_hreflang: true, crawl_hreflang: false, crawl_meta_refresh: true, crawl_iframes: true,
   check_links_outside_start_folder: true, crawl_outside_start_folder: false, crawl_all_subdomains: false,
   follow_internal_nofollow: false, follow_external_nofollow: false, crawl_fragment_identifiers: false,
-  crawl_linked_sitemaps: false, auto_discover_sitemaps_via_robots: true, sitemap_urls: [] as string[],
+  crawl_linked_sitemaps: true, auto_discover_sitemaps_via_robots: true, sitemap_urls: [] as string[],
   max_urls: 5000000, max_depth: null as number | null, max_folder_depth: null as number | null, max_query_params: null as number | null,
   max_redirects: 10, max_url_length: 10000, max_links_per_url: 10000, max_page_size_kb: 50000,
   max_urls_per_subdomain: null as number | null, max_urls_per_depth: null as number | null, path_limits: [] as { pattern: string; max: number }[],
@@ -417,7 +423,7 @@ const DEFAULT_CONFIG = {
     resize_to_content: true, resize_time_secs: 1, rotate: false, store_rendered_html: false, accessibility: false, browser_path: null as string | null,
   },
   extraction: { page_title: true, meta_description: true, meta_keywords: true, h1: true, h2: true, word_count: true, readability: true, text_to_code_ratio: true, hash: true, page_size: true, forms: true, response_time: true, last_modified: true, http_headers: false, cookies: false, meta_robots: true, x_robots_tag: true },
-  structured_data: { json_ld: true, microdata: true, rdfa: false, schema_org_validation: true, google_rich_results: true, case_sensitive: false }, near_duplicates: false, near_duplicate_threshold: 0.9, near_duplicates_indexable_only: true,
+  structured_data: { json_ld: true, microdata: true, rdfa: false, schema_org_validation: true, google_rich_results: true, case_sensitive: false }, near_duplicates: true, near_duplicate_threshold: 0.9, near_duplicates_indexable_only: true,
   spelling: { spell_check: false, grammar_check: false, language_mode: "auto" as const, language: "en-US", grammar_server: "", disabled_grammar_rules: [] as string[], ignore_words: [] as string[] },
   custom_search: [], custom_extraction: [], custom_javascript: [],
   crawl_analysis: { auto_analyse: true, link_score: true, content: true },

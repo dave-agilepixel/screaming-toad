@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { crawlsApi, notifyApi, type AppSettings, type NotificationSettings, type ProxyConfig } from "../api";
+import { crawlsApi, notifyApi, type AppSettings, type McpInfo, type NotificationSettings, type ProxyConfig } from "../api";
 import { ApiKeyField } from "./ApiFields";
 import { applyAppearance, DEFAULT_ACCENT } from "../appearance";
 
@@ -224,11 +224,12 @@ export function SettingsDialog({ onClose: close }: { onClose: () => void }) {
             </label>
           </div>
         </fieldset>
+        <McpSetup port={s.mcp_port} />
         <fieldset className="config-group">
-          <legend>MCP Server</legend>
+          <legend>MCP Server (HTTP)</legend>
           <div className="field">
             <label className="row">
-              <span>Let AI assistants read crawls (Model Context Protocol)</span>
+              <span>Serve crawls to AI assistants over HTTP while Screaming Toad is open</span>
               <input type="checkbox" checked={s.mcp_server} onChange={(e) => setS({ ...s, mcp_server: e.target.checked })} />
             </label>
             <label className="row">
@@ -236,8 +237,7 @@ export function SettingsDialog({ onClose: close }: { onClose: () => void }) {
               <input type="number" min={1024} max={65535} value={s.mcp_port} onChange={(e) => setS({ ...s, mcp_port: Number(e.target.value) })} style={{ width: "7em" }} />
             </label>
             <p className="hint">
-              Read-only tools (list crawls, issues, any tab and filter, URL details, links, reports, compare) at http://127.0.0.1:{s.mcp_port}/mcp, for this
-              computer only. For clients that use STDIO, run <code>toad mcp --dir "crawls folder"</code> instead.
+              Only needed for the HTTP setups above. Read-only tools at http://127.0.0.1:{s.mcp_port}/mcp, for this computer only.
             </p>
           </div>
         </fieldset>
@@ -290,5 +290,89 @@ export function SettingsDialog({ onClose: close }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+  );
+}
+
+type McpClient = "claude-code" | "claude-desktop" | "cursor" | "other";
+
+const MCP_CLIENTS: [McpClient, string][] = [
+  ["claude-code", "Claude Code"],
+  ["claude-desktop", "Claude Desktop"],
+  ["cursor", "Cursor"],
+  ["other", "Other"],
+];
+
+/** Settings > AI Assistants: copy-and-paste setup for each MCP client. */
+function McpSetup({ port }: { port: number }) {
+  const [info, setInfo] = useState<McpInfo | null>(null);
+  const [client, setClient] = useState<McpClient>("claude-code");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    crawlsApi.mcpInfo().then(setInfo).catch(console.error);
+  }, []);
+  if (!info) return null;
+
+  const url = `http://127.0.0.1:${port}/mcp`;
+  const mac = navigator.userAgent.includes("Mac");
+  // STDIO: the assistant starts the bundled CLI itself, so the app needn't be open.
+  const stdio = info.toad_bin ? { command: info.toad_bin, args: ["mcp", "--dir", info.crawls_dir] } : null;
+  const json = (server: object) => JSON.stringify({ mcpServers: { "screaming-toad": server } }, null, 2);
+
+  let steps: string;
+  let snippet: string;
+  if (client === "claude-code") {
+    steps = "Run this once in a terminal. Claude Code then has the Screaming Toad tools in every project.";
+    snippet = stdio
+      ? `claude mcp add --scope user screaming-toad -- "${stdio.command}" mcp --dir "${stdio.args[2]}"`
+      : `claude mcp add --scope user --transport http screaming-toad ${url}`;
+  } else if (client === "claude-desktop") {
+    steps = `In Claude Desktop, open Settings > Developer > Edit Config. Add this to claude_desktop_config.json (merge it into "mcpServers" if that is already there), save, then quit and reopen Claude Desktop.`;
+    snippet = stdio ? json(stdio) : json({ command: "npx", args: ["-y", "mcp-remote", url] });
+  } else if (client === "cursor") {
+    steps = `In Cursor, open Settings > MCP > Add new MCP server, or add this to ${mac ? "~/.cursor/mcp.json" : "%USERPROFILE%\\.cursor\\mcp.json"}.`;
+    snippet = stdio ? json(stdio) : json({ url });
+  } else {
+    steps = "Any MCP client can start the server over STDIO with this command, or connect over Streamable HTTP to the address below while the HTTP server is on.";
+    snippet = stdio ? `"${stdio.command}" mcp --dir "${stdio.args[2]}"\n\n${url}` : url;
+  }
+  const httpOnly = !stdio || client === "other";
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(snippet);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <fieldset className="config-group">
+      <legend>AI Assistants (MCP)</legend>
+      <p className="hint">
+        Let Claude, Cursor and other AI assistants run crawls and answer questions about your saved crawls, using the Model Context Protocol. Pick your assistant:
+      </p>
+      <div className="detail-tabs subtabs">
+        {MCP_CLIENTS.map(([id, name]) => (
+          <button key={id} className={client === id ? "active" : ""} onClick={() => setClient(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <p>{steps}</p>
+      <pre className="mcp-snippet">{snippet}</pre>
+      <div className="button-row">
+        <button className="primary" onClick={copy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+        {httpOnly && (
+          <span className={info.running_port ? "pill good-pill" : "pill muted-pill"}>
+            {info.running_port ? `HTTP server running on port ${info.running_port}` : "HTTP server off"}
+          </span>
+        )}
+      </div>
+      <p className="hint">
+        {stdio
+          ? "Then ask your assistant something like “list my Screaming Toad crawls”. It works whether or not Screaming Toad is open."
+          : "The toad command-line tool wasn't found next to the app, so this setup uses the HTTP server: switch it on below and keep Screaming Toad open."}
+      </p>
+    </fieldset>
   );
 }
