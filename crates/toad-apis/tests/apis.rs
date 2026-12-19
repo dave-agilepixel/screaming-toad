@@ -91,7 +91,7 @@ fn site() -> Handler {
             "/a" => page("A", &format!("<p>{TOADS} Common toads.</p>")),
             "/b" => page("B", &format!("<p>{TOADS} Natterjack toads.</p>")),
             // Not linked from anywhere: only Search Console knows it.
-            "/orphan" => page("Orphan", "<p>Quarterly tax filing deadlines for small businesses.</p>"),
+            "/orphan" => page("Orphan", "<p>Quarterly tax filing deadlines for small businesses.</p><a href=\"/orphan\">Orphan</a>"),
             _ => return (404, "text/html".into(), page("Not found", "")),
         };
         (200, "text/html".into(), html)

@@ -305,7 +305,7 @@ pub fn api_tabs(cfg: &CrawlConfig, html: &str, start_url_sql: &str) -> Vec<TabDe
         ("Rich Results".into(), val(INSPECT, "rich_results")),
         ("Search Console Error".into(), format!("coalesce({}, {})", val(ERROR, GSC), val(ERROR, INSPECT))),
     ];
-    let orphan = |source: &str| format!("{} AND coalesce(u.unique_inlinks, 0) = 0 AND u.address <> {start_url_sql}", has(source));
+    let orphan = |source: &str| format!("{} AND u.id NOT IN (SELECT id FROM internally_reachable_urls) AND u.address <> {start_url_sql}", has(source));
     let verdict = val(INSPECT, "verdict");
     tabs.push(TabDef {
         name: "Search Console",
@@ -317,7 +317,7 @@ pub fn api_tabs(cfg: &CrawlConfig, html: &str, start_url_sql: &str) -> Vec<TabDe
             f("Clicks Above 0", format!("{} > 0", num(GSC, "clicks")), None, "Pages with clicks from Google search in the date range."),
             f("No Search Analytics Data", format!("NOT {}", has(GSC)), None, "Pages with no impressions in Search Console in the date range."),
             f("Non-Indexable with Search Analytics Data", format!("u.indexable = 0 AND {}", has(GSC)), Some((Issue, High)), "Non-indexable pages that still appear in search results."),
-            f("Orphan URLs", orphan(GSC), Some((Warning, High)), "Pages in Search Console that no crawled page links to (needs Crawl New URLs Discovered in Search Console)."),
+            f("Orphan URLs", orphan(GSC), Some((Warning, High)), "Pages in Search Console with no internal linking path from the start URL (needs Crawl New URLs Discovered in Search Console)."),
             f("URL is Not on Google", format!("{verdict} IN ('FAIL', 'NEUTRAL')"), Some((Issue, High)), "URL Inspection: Google hasn't indexed this URL."),
             f("Indexable URL Not Indexed", format!("u.indexable = 1 AND {verdict} IN ('FAIL', 'NEUTRAL')"), Some((Issue, High)), "Indexable pages Google hasn't indexed."),
             f("URL is on Google But Has Issues", format!("{verdict} = 'PARTIAL'"), Some((Warning, Medium)), "Indexed, with problems in enhancements such as rich results."),
@@ -348,7 +348,7 @@ pub fn api_tabs(cfg: &CrawlConfig, html: &str, start_url_sql: &str) -> Vec<TabDe
             f("Bounce Rate Above 70%", format!("{} > 0.7", num(GA4, "bounceRate")), Some((Warning, Low)), "Pages where most sessions were not engaged (needs the bounceRate metric)."),
             f("No GA Data", format!("NOT {}", has(GA4)), None, "Pages with no GA4 data in the date range."),
             f("Non-Indexable with GA Data", format!("u.indexable = 0 AND {}", has(GA4)), Some((Warning, Medium)), "Non-indexable pages that still get visits."),
-            f("Orphan URLs", orphan(GA4), Some((Warning, High)), "Pages in GA4 that no crawled page links to (needs Crawl New URLs Discovered in Google Analytics)."),
+            f("Orphan URLs", orphan(GA4), Some((Warning, High)), "Pages in GA4 with no internal linking path from the start URL (needs Crawl New URLs Discovered in Google Analytics)."),
         ],
     });
 

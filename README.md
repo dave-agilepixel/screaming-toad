@@ -109,6 +109,17 @@ Some highlights:
 - **Semantic similarity:** each page's closest match, and low-relevance pages measured against the site's overall topic. This uses embeddings.
 - **Orphan pages** found from XML sitemaps, Search Console and GA4.
 
+New crawls discover and crawl XML sitemaps from robots.txt, extract and validate
+structured data, and check near duplicates by default. Sitemap-only pages and
+their linked resources are crawled too. List mode keeps sitemap auto-discovery
+off. Saved profiles retain their explicit settings; use Configuration > Reset
+to restore the current defaults. Search Console and GA4 still need Google
+sign-in and the relevant property selected in API Access.
+On the CLI, add `--use-profile-apis` to use a profile's API settings and
+`--crawl-api-urls` to crawl pages found only in Search Console or GA4.
+Orphan detection checks for an internal linking path from the start URL;
+self-links and links between disconnected pages do not make them reachable.
+
 ### Built-in AI embeddings (no API key needed)
 
 Screaming Toad ships with a local embedding engine (`toad-embed`, written in pure Rust with candle). It runs on your CPU, so semantic similarity, low-relevance detection and content clusters work offline and free. Choose from:
@@ -212,7 +223,7 @@ Crawls run in a separate `toad crawl` process: the MCP server's own binary under
 The `toad` CLI ships inside the installers and covers everything the app does, headless:
 
 ```bash
-toad crawl https://example.com --max-urls 5000 --sitemaps --near-duplicates -o example.toad
+toad crawl https://example.com --max-urls 5000 -o example.toad
 toad crawl --list urls.txt --export-tabs "Response Codes:Internal Client Error (4XX)" --export-format xlsx
 toad issues example.toad
 toad overview example.toad

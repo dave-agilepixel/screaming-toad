@@ -859,7 +859,7 @@ fn build_tabs(cfg: &CrawlConfig) -> Vec<TabDef> {
                 all(),
                 f("URLs In Sitemap", in_sitemap.clone(), None, "URLs listed in a crawled XML sitemap."),
                 f("URLs Not In Sitemap", format!("u.is_html = 1 AND u.status_code = 200 AND u.indexable = 1 AND u.sitemap_url_count IS NULL AND EXISTS (SELECT 1 FROM sitemap_entries) AND NOT ({in_sitemap})"), Some((Issue, Medium)), "Indexable pages found by the crawl but missing from the XML sitemaps."),
-                f("Orphan URLs", format!("{in_sitemap} AND NOT EXISTS (SELECT 1 FROM links l WHERE l.target_id = u.id AND l.kind = 'Hyperlink')"), Some((Issue, Medium)), "In a sitemap, but no internal link points to them."),
+                f("Orphan URLs", format!("{in_sitemap} AND u.id NOT IN (SELECT id FROM internally_reachable_urls)"), Some((Issue, Medium)), "In a sitemap, but no internal linking path leads to them from the start URL."),
                 f("Non-Indexable URLs in Sitemap", format!("{in_sitemap} AND u.indexable = 0"), Some((Issue, Medium)), "Sitemaps should list only indexable, canonical URLs."),
                 f("URLs In Multiple Sitemaps", "(SELECT COUNT(DISTINCT s.sitemap) FROM sitemap_entries s WHERE s.url = u.address) > 1".into(), Some((Warning, Low)), "Listed in more than one sitemap."),
                 f("XML Sitemap With Over 50k URLs", "u.sitemap_url_count > 50000".into(), Some((Issue, High)), "Sitemaps may list at most 50,000 URLs."),
